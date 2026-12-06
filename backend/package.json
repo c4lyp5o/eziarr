@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"module": "index.js",
-	"version": "1.7.0",
+	"version": "1.7.1",
 	"scripts": {
 		"test": "bun test",
 		"test:watch": "bun test --watch"
@@ -13,15 +13,15 @@
 		"@elysiajs/jwt": "^1.4.2",
 		"@elysiajs/openapi": "^1.4.17",
 		"@elysiajs/static": "^1.4.12",
-		"axios": "^1.21.1",
+		"axios": "^1.22.0",
 		"deadslog": "2.0.0",
 		"elysia": "^1.4.32",
 		"telegram": "^2.26.22"
 	},
 	"devDependencies": {
-		"@types/bun": "1.4.4"
+		"@types/bun": "1.4.5"
 	},
 	"peerDependencies": {
-		"typescript": "^5.9.3"
+		"typescript": "^7.0.2"
 	}
 }

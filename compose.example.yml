@@ -10,7 +10,7 @@
 
 services:
   eziarr:
-    image: ghcr.io/c4lyp5o/eziarr:latest   # or a version, e.g. :1.7.0
+    image: ghcr.io/c4lyp5o/eziarr:latest   # or a version, e.g. :1.7.1
     container_name: eziarr
     restart: unless-stopped
     ports:
