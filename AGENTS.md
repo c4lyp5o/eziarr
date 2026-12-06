@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents working on eziarr, one of the ez* self-hosted apps. **ez rules** are shared by every ez repo; **This repo** is specific to eziarr. Humans: [DEVELOPER.md](DEVELOPER.md) has the same commands with more context.
 
-<!-- ez-standard:start v2 — shared by every ez repo; edit the copy in the Hermes ez-series skill and re-sync, not this block. -->
+<!-- ez-standard:start v3 — shared by every ez repo; edit the copy in the Hermes ez-series skill and re-sync, not this block. -->
 ## ez rules (shared by every ez repo)
 
 ### Ground rules
@@ -55,6 +55,8 @@ User docs are easy, straightforward and for everyone. The models are ezllm's [RE
 - **All state lives under `DATA_DIR`**: `/data` in the image (created, `chown`ed to `bun` and declared `VOLUME ["/data"]`), `<repo>/data` from source (gitignored). The database is `$DATA_DIR/<app>.sqlite`; uploads, hosted files and logs are subfolders (`$DATA_DIR/logs`). One mount per app: `./<app>-data:/data`. Never write to a relative path. When moving state, keep reading the old location until it is moved (`keepLegacy` in `datadir.js`) so an upgrade never starts on an empty database.
 - **Logging** (every app with a backend): deadslog through the shared `ezlog.js` `createLogger(logDir, name)`: the console plus `$DATA_DIR/logs/<name>.log`, rotated at 5 MB with 3 files kept. One file per process (a worker gets `<app>-worker.log`, a pm2 cluster instance `<name>-<n>.log`); two processes must never share a file. No `console.*` in app code, except command-line output and secrets that must never reach a log file (such as a first-start setup code).
 - Configuration comes from the environment at runtime (`env_file` in compose). Never `COPY .env`.
+- **Compose**: every repo ships one `compose.example.yml` and no other compose file; `compose.yml`, `.env` and `<app>-data/` are gitignored. Readers copy it to `compose.yml`, fill in `.env` from `.env.example`, and run `docker compose up -d`. It runs the published `:latest` image, publishes the app's port (`"<port>:<port>"`; `"127.0.0.1:<port>:<port>"` with a comment when the README says loopback only), reads `.env` (`required: false`), mounts `./<app>-data:/data`, and sets `restart: unless-stopped`; no `container_name` and no `build:`.
+- **Proxy-neutral**: `compose.example.yml` works with any reverse proxy or none. No Traefik, Caddy or nginx labels, proxy networks, middlewares or hostnames in any committed file. The README has a **Run behind a reverse proxy** section saying the port to point the proxy at, whether sign-in needs HTTPS (and the cookie setting, if any), and how the app reads the client IP: the trust-proxy setting with its value for one proxy, or "nothing to set". Proxy-specific setups and the owner's own deployment live outside the repos.
 - After changing the `Dockerfile`, the Bun version or a dependency, build the image and boot it with throwaway config. Tests don't load every entry point (workers especially).
 
 ### Before you say it's done

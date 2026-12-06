@@ -45,30 +45,19 @@ eziarr sits beside your *Arr stack. It lists every missing movie, episode and al
 
 ### Docker (recommended)
 
-[`compose.example.yml`](compose.example.yml) has this setup plus a variant for running behind Traefik. In short:
+1. Copy the example compose file:
 
-```yaml
-# docker-compose.yml
-services:
-  eziarr:
-    image: ghcr.io/c4lyp5o/eziarr:latest
-    container_name: eziarr
-    ports:
-      - "5000:5000"
-    environment:
-      - TZ=Asia/Kuala_Lumpur
-      # - TRUST_PROXY=1        # only behind a reverse proxy, see below
-    volumes:
-      - ./eziarr/data:/data
-      - /path/your/arrs/can/read:/app/downloads
-    restart: unless-stopped
-```
+   ```bash
+   cp compose.example.yml compose.yml
+   ```
 
-The container runs as uid 1000 (the `bun` user), so the three mounted folders must be writable by it. Upgrading from 1.6 or earlier (uid 100, separate `db`/`logs` volumes): see **Upgrading** under 1.7.0 in [CHANGELOG.md](CHANGELOG.md). It has a built-in health check on `/api/v1`.
+2. In `compose.yml`, set the downloads path to a folder your *Arrs can read.
+
+The container runs as uid 1000 (the `bun` user), so the mounted folders must be writable by it. Upgrading from 1.6 or earlier (uid 100, separate `db`/`logs` volumes): see **Upgrading** under 1.7.0 in [CHANGELOG.md](CHANGELOG.md). It has a built-in health check on `/api/v1`.
 
 Then:
 
-1. `docker compose up -d` and read the setup code from the log: `docker logs eziarr`.
+1. `docker compose up -d` and read the setup code from the log: `docker compose logs eziarr`.
 
    ```
    ┌───────────────────────────────────────────────┐
@@ -83,6 +72,14 @@ Then:
 eziarr then syncs your missing lists and starts hunting.
 
 To skip the setup code, set `EZIARR_PASSWORD` (or `EZIARR_PASSWORD_FILE`) before the first start.
+
+
+### Run behind a reverse proxy
+
+eziarr works behind any reverse proxy (Traefik, Caddy, nginx, a cloud load balancer) or none. Point the proxy at port 5000 of the container.
+
+- **HTTPS**: the sign-in cookie turns `Secure` when the proxy sends `X-Forwarded-Proto: https`. Set `COOKIE_SECURE=true` or `false` to override.
+- **Client IP**: set `TRUST_PROXY=1` for one proxy (the number of proxies in front). Without it, every client shares the proxy's sign-in rate limit.
 
 ### From source
 
