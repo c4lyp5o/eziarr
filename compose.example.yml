@@ -16,6 +16,8 @@ services:
     env_file:
       - path: .env
         required: false
+    # environment:
+    #   - TRUSTED_PROXIES=private   # the default; README, "Run behind a reverse proxy"
     volumes:
       - ./eziarr-data:/data
       # Where downloads land. Your *Arrs must be able to read it too; set
