@@ -9,6 +9,8 @@ import { getSetting, setSetting } from "./db";
 import { generalLogger as logger } from "./logger";
 import { CLIENT_DIR } from "./config";
 import { prepareSetup } from "./setup";
+import { describeTrustedProxies } from "./clientIp.js";
+import { applyLegacyTrustProxy } from "./utils.js";
 
 import { AuthPlugin } from "./plugins/auth.plugin";
 import { ProtectorPlugin } from "./plugins/protector.plugin";
@@ -166,6 +168,9 @@ if (process.env.NODE_ENV === "development") {
 // (hashing EZIARR_PASSWORD does), which crash-looped the server.
 prepareSetup()
 	.then(() => {
+		const legacyWarning = applyLegacyTrustProxy();
+		if (legacyWarning) logger.warn(`[SERVER] ${legacyWarning}`);
+		logger.info(`[SERVER] ${describeTrustedProxies()}`);
 		app.listen(process.env.PORT || 5000);
 		process.env.NODE_ENV === "development" &&
 			logger.info("[SERVER] 📘 eziarr OpenAPI UI enabled at /openapi");

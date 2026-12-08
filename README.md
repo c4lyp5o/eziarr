@@ -79,7 +79,8 @@ To skip the setup code, set `EZIARR_PASSWORD` (or `EZIARR_PASSWORD_FILE`) before
 eziarr works behind any reverse proxy (Traefik, Caddy, nginx, a cloud load balancer) or none. Point the proxy at port 5000 of the container.
 
 - **HTTPS**: the sign-in cookie turns `Secure` when the proxy sends `X-Forwarded-Proto: https`. Set `COOKIE_SECURE=true` or `false` to override.
-- **Client IP**: set `TRUST_PROXY=1` for one proxy (the number of proxies in front). Without it, every client shares the proxy's sign-in rate limit.
+- **Client IP**: nothing to set for a proxy on the same Docker network or LAN. eziarr reads `X-Forwarded-For` from private and loopback peers (`TRUSTED_PROXIES=private`, the default). For a proxy elsewhere, set `TRUSTED_PROXIES` to its address or subnet; `none` turns forwarding headers off.
+- **Close the port**: with a proxy in front, don't publish port 5000 to the network. Remove `ports:` or bind it to `127.0.0.1`. Otherwise someone can reach eziarr around the proxy and choose their own IP.
 
 ### From source
 
@@ -106,7 +107,7 @@ Mount a folder both can reach to `/app/downloads`, then set **Configuration → 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `EZIARR_PASSWORD` / `EZIARR_PASSWORD_FILE` | unset | Sets the password on first start and skips the setup code. Ignored once a password exists. |
-| `TRUST_PROXY` | `0` | How many reverse proxies sit in front of eziarr. Set it (usually `1`) behind nginx, Traefik or Caddy; leave it unset otherwise. |
+| `TRUSTED_PROXIES` | `private` | Peers whose `X-Forwarded-For` gives the client IP: addresses, CIDR blocks or `private`, comma-separated, or `none`. A malformed value stops the start. The old `TRUST_PROXY` still works for now (`1` or more = `private`, `0` = `none`). |
 | `COOKIE_SECURE` | auto | Force `true`/`false` for the `Secure` cookie flag (auto: on when the request came in over HTTPS). |
 | `JWT_SECRET` | generated | Session signing key; generated and stored on first start when unset. |
 | `TZ` | `Asia/Kuala_Lumpur` | Time zone for logs and schedules. |
@@ -128,7 +129,7 @@ Other settings (*Arr connections, Prowlarr, Telegram, sync and hunter intervals,
 - **Every page and API route requires a session**, except sign-in and first-start setup. A test walks the whole route table to keep it that way.
 - **First start needs a one-time setup code** printed on the server console, so nobody who merely reaches a fresh install can claim it. It works once and changes on every restart until setup is done.
 - **Sessions** are HttpOnly, `SameSite=Strict` cookies with a short-lived access token and a refresh token (1 day, or 30 with "keep me signed in"). Changing the password signs out every other browser and device.
-- **Login is rate limited** to 10 attempts a minute per client. Behind a reverse proxy, set `TRUST_PROXY` so clients are told apart by their real address. Without it, `X-Forwarded-For` is ignored, because any client can send it.
+- **Login is rate limited** to 10 attempts a minute per client. Behind a reverse proxy, clients are told apart by the address the proxy reports (`TRUSTED_PROXIES`, default `private`). `X-Forwarded-For` from any other peer is ignored, because any client can send it.
 - **Download sources are SSRF-guarded:** URLs must be http(s), may not resolve to private, loopback, link-local, multicast or reserved addresses (including IPv4 hidden inside IPv6 forms), are re-checked at connect time, and redirects aren't followed.
 - eziarr works over plain `http://` on a LAN. If you expose it to the internet, put it behind an HTTPS reverse proxy.
 
