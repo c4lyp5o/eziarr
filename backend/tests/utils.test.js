@@ -6,6 +6,7 @@ import {
 	sweepOldDownloads,
 	queueProgress,
 	getClientIp,
+	applyLegacyTrustProxy,
 } from "../utils.js";
 import {
 	setSetting,
@@ -119,6 +120,7 @@ describe("Security: Download Filename Sanitization", () => {
 });
 
 describe("Security: Client IP Resolution", () => {
+	// The rule itself is covered in clientIp.test.js; these pin eziarr's wrapper.
 	it("Should use the direct socket peer when no X-Forwarded-For is present", () => {
 		const request = new Request("http://localhost/api/v1/login");
 		const server = { requestIP: () => ({ address: "::ffff:127.0.0.1" }) };
@@ -126,52 +128,44 @@ describe("Security: Client IP Resolution", () => {
 		expect(getClientIp(request, server)).toBe("127.0.0.1");
 	});
 
-	// Security sweep #1: the client-controlled part of X-Forwarded-For is on
-	// the LEFT; each proxy appends what it saw on the right.
-	it("Should ignore X-Forwarded-For unless TRUST_PROXY is set", () => {
+	it("Should take the entry a private proxy appended, not the spoofable left one", () => {
 		const request = new Request("http://localhost/api/v1/login", {
-			headers: { "x-forwarded-for": "203.0.113.9" },
+			headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.9" },
 		});
-		const lanPeer = { requestIP: () => ({ address: "192.168.1.40" }) };
+		const proxyPeer = { requestIP: () => ({ address: "10.0.0.2" }) };
 
-		expect(getClientIp(request, lanPeer)).toBe("192.168.1.40");
-	});
-
-	it("Should take the entry the trusted proxy appended, not the spoofable left one", () => {
-		process.env.TRUST_PROXY = "1";
-		try {
-			const request = new Request("http://localhost/api/v1/login", {
-				headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.9" },
-			});
-			const proxyPeer = { requestIP: () => ({ address: "10.0.0.2" }) };
-			expect(getClientIp(request, proxyPeer)).toBe("203.0.113.9");
-
-			// Two hops (CDN in front of nginx): the client is second from the right.
-			process.env.TRUST_PROXY = "2";
-			const chained = new Request("http://localhost/api/v1/login", {
-				headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.9, 172.70.1.1" },
-			});
-			expect(getClientIp(chained, proxyPeer)).toBe("203.0.113.9");
-		} finally {
-			delete process.env.TRUST_PROXY;
-		}
+		expect(getClientIp(request, proxyPeer)).toBe("203.0.113.9");
 	});
 
 	it("Should ignore spoofed X-Forwarded-For from a public direct peer", () => {
-		process.env.TRUST_PROXY = "1";
 		const request = new Request("http://localhost/api/v1/login", {
 			headers: { "x-forwarded-for": "203.0.113.9" },
 		});
 		const publicPeer = { requestIP: () => ({ address: "198.51.100.7" }) };
 
 		expect(getClientIp(request, publicPeer)).toBe("198.51.100.7");
-		delete process.env.TRUST_PROXY;
 	});
 
 	it("Should fall back to unknown when no peer info is available", () => {
 		const request = new Request("http://localhost/api/v1/login");
 
 		expect(getClientIp(request, null)).toBe("unknown");
+	});
+
+	it("Should map the old TRUST_PROXY count onto TRUSTED_PROXIES", () => {
+		const behind = { TRUST_PROXY: "1" };
+		expect(applyLegacyTrustProxy(behind)).toContain("TRUSTED_PROXIES=private");
+		expect(behind.TRUSTED_PROXIES).toBe("private");
+
+		const off = { TRUST_PROXY: "0" };
+		applyLegacyTrustProxy(off);
+		expect(off.TRUSTED_PROXIES).toBe("none");
+
+		const both = { TRUST_PROXY: "1", TRUSTED_PROXIES: "172.18.0.0/16" };
+		expect(applyLegacyTrustProxy(both)).toBeNull();
+		expect(both.TRUSTED_PROXIES).toBe("172.18.0.0/16");
+
+		expect(applyLegacyTrustProxy({})).toBeNull();
 	});
 });
 

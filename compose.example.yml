@@ -1,52 +1,25 @@
-# eziarr with Docker Compose. Copy to compose.yml, adjust the paths, then:
-#   docker compose up -d && docker logs eziarr   # read the first-start setup code
+# eziarr with Docker Compose. Copy this file, fill in .env, then start it:
 #
-# Volumes:
-#   /data           eziarr.sqlite (settings, queue, history; back this up) and
-#                   logs/ (general.log, worker.log, hunter.log; rotated at 5 MB).
-#   /app/downloads  where downloads land. Your *Arrs must be able to read it too;
-#                   set Settings -> Path Translation to the path THEY see it at.
-# The container runs as uid 1000 (bun); those paths must be writable by it.
-
+#   cp compose.example.yml compose.yml
+#   cp backend/.env.example .env    (then fill it in)
+#   docker compose up -d
+#
+# It works behind any reverse proxy (Traefik, Caddy, nginx, a cloud load
+# balancer) or none: point the proxy at port 5000. README, "Run behind a
+# reverse proxy", covers HTTPS and client IPs.
 services:
   eziarr:
-    image: ghcr.io/c4lyp5o/eziarr:latest   # or a version, e.g. :1.7.1
-    container_name: eziarr
+    image: ghcr.io/c4lyp5o/eziarr:latest
     restart: unless-stopped
     ports:
       - "5000:5000"
-    environment:
-      - TZ=Asia/Kuala_Lumpur
-      # Skip the setup code by setting the password on first start (8+ chars):
-      # - EZIARR_PASSWORD_FILE=/run/secrets/eziarr_password
+    env_file:
+      - path: .env
+        required: false
+    # environment:
+    #   - TRUSTED_PROXIES=private   # the default; README, "Run behind a reverse proxy"
     volumes:
-      - ./eziarr/data:/data
+      - ./eziarr-data:/data
+      # Where downloads land. Your *Arrs must be able to read it too; set
+      # Settings -> Path Translation to the path they see it at.
       - /path/your/arrs/can/read:/app/downloads
-
-# ---------------------------------------------------------------------------
-# Behind Traefik (or another reverse proxy) instead of a published port.
-# TRUST_PROXY is required here: without it every client shares the proxy's
-# login rate-limit bucket. Use 1 for one proxy; 2 if a CDN sits in front of
-# Traefik AND Traefik is configured to trust the CDN's forwarded headers.
-#
-# services:
-#   eziarr:
-#     image: ghcr.io/c4lyp5o/eziarr:latest
-#     container_name: eziarr
-#     restart: unless-stopped
-#     networks: [traefik_default]
-#     environment:
-#       - TZ=Asia/Kuala_Lumpur
-#       - TRUST_PROXY=1
-#     volumes:
-#       - ./eziarr/data:/data
-#       - /path/your/arrs/can/read:/app/downloads
-#     labels:
-#       - "traefik.enable=true"
-#       - "traefik.http.routers.eziarr.rule=Host(`eziarr.example.com`)"
-#       - "traefik.http.routers.eziarr.entrypoints=websecure"
-#       - "traefik.http.services.eziarr.loadbalancer.server.port=5000"
-#
-# networks:
-#   traefik_default:
-#     external: true

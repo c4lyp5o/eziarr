@@ -45,30 +45,19 @@ eziarr sits beside your *Arr stack. It lists every missing movie, episode and al
 
 ### Docker (recommended)
 
-[`compose.example.yml`](compose.example.yml) has this setup plus a variant for running behind Traefik. In short:
+1. Copy the example compose file:
 
-```yaml
-# docker-compose.yml
-services:
-  eziarr:
-    image: ghcr.io/c4lyp5o/eziarr:latest
-    container_name: eziarr
-    ports:
-      - "5000:5000"
-    environment:
-      - TZ=Asia/Kuala_Lumpur
-      # - TRUST_PROXY=1        # only behind a reverse proxy, see below
-    volumes:
-      - ./eziarr/data:/data
-      - /path/your/arrs/can/read:/app/downloads
-    restart: unless-stopped
-```
+   ```bash
+   cp compose.example.yml compose.yml
+   ```
 
-The container runs as uid 1000 (the `bun` user), so the three mounted folders must be writable by it. Upgrading from 1.6 or earlier (uid 100, separate `db`/`logs` volumes): see **Upgrading** under 1.7.0 in [CHANGELOG.md](CHANGELOG.md). It has a built-in health check on `/api/v1`.
+2. In `compose.yml`, set the downloads path to a folder your *Arrs can read.
+
+The container runs as uid 1000 (the `bun` user), so the mounted folders must be writable by it. Upgrading from 1.6 or earlier (uid 100, separate `db`/`logs` volumes): see **Upgrading** under 1.7.0 in [CHANGELOG.md](CHANGELOG.md). It has a built-in health check on `/api/v1`.
 
 Then:
 
-1. `docker compose up -d` and read the setup code from the log: `docker logs eziarr`.
+1. `docker compose up -d` and read the setup code from the log: `docker compose logs eziarr`.
 
    ```
    ┌───────────────────────────────────────────────┐
@@ -83,6 +72,15 @@ Then:
 eziarr then syncs your missing lists and starts hunting.
 
 To skip the setup code, set `EZIARR_PASSWORD` (or `EZIARR_PASSWORD_FILE`) before the first start.
+
+
+### Run behind a reverse proxy
+
+eziarr works behind any reverse proxy (Traefik, Caddy, nginx, a cloud load balancer) or none. Point the proxy at port 5000 of the container.
+
+- **HTTPS**: the sign-in cookie turns `Secure` when the proxy sends `X-Forwarded-Proto: https`. Set `COOKIE_SECURE=true` or `false` to override.
+- **Client IP**: nothing to set for a proxy on the same Docker network or LAN. eziarr reads `X-Forwarded-For` from private and loopback peers (`TRUSTED_PROXIES=private`, the default). For a proxy elsewhere, set `TRUSTED_PROXIES` to its address or subnet; `none` turns forwarding headers off.
+- **Close the port**: with a proxy in front, don't publish port 5000 to the network. Remove `ports:` or bind it to `127.0.0.1`. Otherwise someone can reach eziarr around the proxy and choose their own IP.
 
 ### From source
 
@@ -109,7 +107,7 @@ Mount a folder both can reach to `/app/downloads`, then set **Configuration → 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `EZIARR_PASSWORD` / `EZIARR_PASSWORD_FILE` | unset | Sets the password on first start and skips the setup code. Ignored once a password exists. |
-| `TRUST_PROXY` | `0` | How many reverse proxies sit in front of eziarr. Set it (usually `1`) behind nginx, Traefik or Caddy; leave it unset otherwise. |
+| `TRUSTED_PROXIES` | `private` | Peers whose `X-Forwarded-For` gives the client IP: addresses, CIDR blocks or `private`, comma-separated, or `none`. A malformed value stops the start. The old `TRUST_PROXY` still works for now (`1` or more = `private`, `0` = `none`). |
 | `COOKIE_SECURE` | auto | Force `true`/`false` for the `Secure` cookie flag (auto: on when the request came in over HTTPS). |
 | `JWT_SECRET` | generated | Session signing key; generated and stored on first start when unset. |
 | `TZ` | `Asia/Kuala_Lumpur` | Time zone for logs and schedules. |
@@ -131,7 +129,7 @@ Other settings (*Arr connections, Prowlarr, Telegram, sync and hunter intervals,
 - **Every page and API route requires a session**, except sign-in and first-start setup. A test walks the whole route table to keep it that way.
 - **First start needs a one-time setup code** printed on the server console, so nobody who merely reaches a fresh install can claim it. It works once and changes on every restart until setup is done.
 - **Sessions** are HttpOnly, `SameSite=Strict` cookies with a short-lived access token and a refresh token (1 day, or 30 with "keep me signed in"). Changing the password signs out every other browser and device.
-- **Login is rate limited** to 10 attempts a minute per client. Behind a reverse proxy, set `TRUST_PROXY` so clients are told apart by their real address. Without it, `X-Forwarded-For` is ignored, because any client can send it.
+- **Login is rate limited** to 10 attempts a minute per client. Behind a reverse proxy, clients are told apart by the address the proxy reports (`TRUSTED_PROXIES`, default `private`). `X-Forwarded-For` from any other peer is ignored, because any client can send it.
 - **Download sources are SSRF-guarded:** URLs must be http(s), may not resolve to private, loopback, link-local, multicast or reserved addresses (including IPv4 hidden inside IPv6 forms), are re-checked at connect time, and redirects aren't followed.
 - eziarr works over plain `http://` on a LAN. If you expose it to the internet, put it behind an HTTPS reverse proxy.
 

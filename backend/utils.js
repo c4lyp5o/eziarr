@@ -6,6 +6,7 @@ import net from "node:net";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { arr } from "./arr";
+import { clientIp } from "./clientIp.js";
 import { getSetting, getAllServices, getQueuedDownloadedPaths } from "./db";
 import { generalLogger as logger } from "./logger";
 import { DOWNLOAD_DIR } from "./config";
@@ -212,38 +213,20 @@ const isIpDisallowed = (ip) => {
 	return true;
 };
 
-// How many reverse proxies in front of eziarr we trust to append to
-// X-Forwarded-For (TRUST_PROXY, default 0). With none, the header is ignored:
-// any client can send it, so trusting it by default let anyone pick their own
-// rate-limit bucket.
-const trustedProxyHops = () => {
-	const n = Number.parseInt(process.env.TRUST_PROXY ?? "0", 10);
-	return Number.isFinite(n) && n > 0 ? n : 0;
+// TRUST_PROXY (a proxy count) is the old setting. A count above 0 meant "behind
+// a proxy" and maps to private; an explicit 0 maps to none. Read until the next
+// minor release. Returns a warning to log, or null.
+export const applyLegacyTrustProxy = (env = process.env) => {
+	if (env.TRUSTED_PROXIES || env.TRUST_PROXY === undefined || env.TRUST_PROXY === "") return null;
+	const n = Number.parseInt(env.TRUST_PROXY, 10);
+	env.TRUSTED_PROXIES = Number.isFinite(n) && n > 0 ? "private" : "none";
+	return `TRUST_PROXY is replaced by TRUSTED_PROXIES; read as TRUSTED_PROXIES=${env.TRUSTED_PROXIES} for now`;
 };
 
-// Real client IP for rate limiting / audit logs.
-// Bun's Request has no .ip property; the socket peer is only reachable via
-// server.requestIP(request) (Elysia injects `server` into hooks and handlers).
-export const getClientIp = (request, server) => {
-	const directIp =
-		server?.requestIP?.(request)?.address?.replace(/^::ffff:/, "") ?? null;
-
-	const hops = trustedProxyHops();
-	const xff = request.headers.get("x-forwarded-for");
-	// Each proxy APPENDS the address it received the connection from, so the
-	// client-controlled part is on the left. The client as our outermost
-	// trusted proxy saw it is the entry `hops` places from the right.
-	if (hops > 0 && xff && directIp && isIpDisallowed(directIp)) {
-		const chain = xff
-			.split(",")
-			.map((s) => s.trim())
-			.filter(Boolean);
-		const client = chain[chain.length - hops];
-		if (client) return client;
-	}
-
-	return directIp ?? "unknown";
-};
+// Real client IP for rate limiting / audit logs: the ez standard rule in
+// clientIp.js (TRUSTED_PROXIES, default private; X-Forwarded-For walked from
+// the right past trusted hops).
+export const getClientIp = (request, server) => clientIp(request, server) ?? "unknown";
 
 export const isSafeUrl = async (urlString) => {
 	let url;
