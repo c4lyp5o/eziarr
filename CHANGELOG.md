@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-08
+
 ### Changed
 - **Client IP works behind a proxy with nothing set.** `TRUSTED_PROXIES` (default `private`) names the peers whose `X-Forwarded-For` is read, and the client is the rightmost hop that is not a trusted proxy. It replaces `TRUST_PROXY`, which still works for now (`1` or more reads as `private`, `0` as `none`). A malformed value stops the start, and the effective value is logged at startup.
+- `compose.example.yml` is proxy-neutral: the published `:latest` image on a published port, data in `./<app>-data`, no proxy labels. The README's **Run behind a reverse proxy** section covers the rest.
 
 ## [1.7.1] - 2026-12-06
 
