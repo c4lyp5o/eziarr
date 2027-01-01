@@ -1,12 +1,12 @@
 import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest";
-import axios from "axios";
+import { http } from "../http.js";
 import { app } from "../index.js";
 import { setSetting } from "../db.js";
 import { getAuthCookie } from "./testUtils.js";
 
-vi.mock("axios", () => {
+vi.mock("../http.js", () => {
 	return {
-		default: {
+		http: {
 			get: vi.fn(),
 			post: vi.fn(),
 			put: vi.fn(),
@@ -44,7 +44,7 @@ describe("Force-grab language bypass", () => {
 
 	it("Gate blocks a wrong-language release for an English title", async () => {
 		// release/push -> rejected, release languages = [German], title original = English
-		axios.post.mockResolvedValueOnce({
+		http.post.mockResolvedValueOnce({
 			data: [
 				{
 					rejected: true,
@@ -54,7 +54,7 @@ describe("Force-grab language bypass", () => {
 			],
 		});
 		// movie originalLanguage = English (id 1)
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: { originalLanguage: { id: 1, name: "English" } },
 		});
 
@@ -72,13 +72,13 @@ describe("Force-grab language bypass", () => {
 		expect(body.message).toContain("Not grabbing");
 		expect(body.message).toContain("forceLanguage");
 		// must NOT have touched qualityprofile or the movie (no mutation)
-		expect(axios.put).not.toHaveBeenCalled();
-		expect(axios.delete).not.toHaveBeenCalled();
+		expect(http.put).not.toHaveBeenCalled();
+		expect(http.delete).not.toHaveBeenCalled();
 	});
 
 	it("Gate allows a matching non-English release and swaps Radarr to an Any-language profile", async () => {
 		// 1) release/push -> rejected for language, release languages = [Japanese]
-		axios.post.mockResolvedValueOnce({
+		http.post.mockResolvedValueOnce({
 			data: [
 				{
 					rejected: true,
@@ -88,24 +88,24 @@ describe("Force-grab language bypass", () => {
 			],
 		});
 		// 2) movie originalLanguage = Japanese -> gate allows
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: { originalLanguage: { id: 8, name: "Japanese" } },
 		});
 		// 3) _ensureAnyLanguageProfile: GET qualityprofile -> none has language.id -1
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: [
 				{ id: 1, name: "Any", language: { id: 1, name: "English" } },
 				{ id: 2, name: "SD", language: { id: 1, name: "English" } },
 			],
 		});
 		// 4) POST create the Any-language profile -> returns id 99
-		axios.post.mockResolvedValueOnce({ data: { id: 99, name: "eziarr-any-language" } });
+		http.post.mockResolvedValueOnce({ data: { id: 99, name: "eziarr-any-language" } });
 		// 5) GET the movie (item) to clone
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: { id: 40, title: "Audition", qualityProfileId: 1, tags: [12] },
 		});
 		// 6) re-push -> accepted
-		axios.post.mockResolvedValueOnce({ data: [{ rejected: false }] });
+		http.post.mockResolvedValueOnce({ data: [{ rejected: false }] });
 
 		const res = await app.handle(
 			forceGrab({
@@ -120,7 +120,7 @@ describe("Force-grab language bypass", () => {
 		expect(body.success).toBe(true);
 		expect(body.message).toContain("Bypassed");
 		// The swap PUT: movie moved onto the temp Any-language profile (id 99).
-		expect(axios.put).toHaveBeenCalledWith(
+		expect(http.put).toHaveBeenCalledWith(
 			"http://fake-radarr:7878/api/v3/movie/40",
 			expect.objectContaining({ qualityProfileId: 99 }),
 			expect.anything(),
@@ -129,14 +129,14 @@ describe("Force-grab language bypass", () => {
 		// Audition has 2 tags, so the original payload differs from the swapped
 		// payload — a single PUT could never satisfy both assertions, proving a
 		// restore actually happened (not just the swap).
-		expect(axios.put).toHaveBeenCalledWith(
+		expect(http.put).toHaveBeenCalledWith(
 			"http://fake-radarr:7878/api/v3/movie/40",
 			expect.objectContaining({ qualityProfileId: 1, tags: [12] }),
 			expect.anything(),
 		);
-		expect(axios.put).not.toHaveBeenCalledTimes(1); // swap + restore = 2
+		expect(http.put).not.toHaveBeenCalledTimes(1); // swap + restore = 2
 		// temp profile cleaned up
-		expect(axios.delete).toHaveBeenCalledWith(
+		expect(http.delete).toHaveBeenCalledWith(
 			"http://fake-radarr:7878/api/v3/qualityprofile/99",
 			expect.anything(),
 		);
@@ -144,7 +144,7 @@ describe("Force-grab language bypass", () => {
 
 	it("forceLanguage=true overrides the gate", async () => {
 		// rejected for language, release = German, title original = English, but forced
-		axios.post.mockResolvedValueOnce({
+		http.post.mockResolvedValueOnce({
 			data: [
 				{
 					rejected: true,
@@ -155,16 +155,16 @@ describe("Force-grab language bypass", () => {
 		});
 		// gate: forceLanguage returns allowed before reading the movie
 		// GET qualityprofile for the swap
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: [
 				{ id: 1, name: "Any", language: { id: 1, name: "English" } },
 			],
 		});
-		axios.post.mockResolvedValueOnce({ data: { id: 77, name: "eziarr-any-language" } });
-		axios.get.mockResolvedValueOnce({
+		http.post.mockResolvedValueOnce({ data: { id: 77, name: "eziarr-any-language" } });
+		http.get.mockResolvedValueOnce({
 			data: { id: 40, title: "Some English Movie", qualityProfileId: 1, tags: [] },
 		});
-		axios.post.mockResolvedValueOnce({ data: [{ rejected: false }] });
+		http.post.mockResolvedValueOnce({ data: [{ rejected: false }] });
 
 		const res = await app.handle(
 			forceGrab({
@@ -178,12 +178,12 @@ describe("Force-grab language bypass", () => {
 		const body = await res.json();
 
 		expect(body.success).toBe(true);
-		expect(axios.put).toHaveBeenCalled(); // did the swap despite mismatch
+		expect(http.put).toHaveBeenCalled(); // did the swap despite mismatch
 	});
 
 	it("Sonarr: language mismatch fails honestly, no silent no-op", async () => {
 		// release/push -> rejected for language, release = Japanese
-		axios.post.mockResolvedValueOnce({
+		http.post.mockResolvedValueOnce({
 			data: [
 				{
 					rejected: true,
@@ -193,9 +193,9 @@ describe("Force-grab language bypass", () => {
 			],
 		});
 		// episode -> series
-		axios.get.mockResolvedValueOnce({ data: { seriesId: 5 } });
+		http.get.mockResolvedValueOnce({ data: { seriesId: 5 } });
 		// series originalLanguage = English (mismatch)
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: { originalLanguage: { id: 1, name: "English" } },
 		});
 
@@ -211,14 +211,14 @@ describe("Force-grab language bypass", () => {
 
 		expect(body.success).toBe(false);
 		expect(body.message).toContain("Not grabbing");
-		expect(axios.put).not.toHaveBeenCalled(); // never mutated the series
+		expect(http.put).not.toHaveBeenCalled(); // never mutated the series
 	});
 
 	// The gate only runs for LANGUAGE rejections. A size-only rejection of a
 	// release whose tagged language differs from the title's (common with
 	// mislabelled rips) must still go through the normal profile relax.
 	it("Size-only rejection is not blocked by the language gate", async () => {
-		axios.post.mockResolvedValueOnce({
+		http.post.mockResolvedValueOnce({
 			data: [
 				{
 					rejected: true,
@@ -229,7 +229,7 @@ describe("Force-grab language bypass", () => {
 		});
 		// The movie item: original language Malay. Had the gate run, it would
 		// have read this and refused (English release vs Malay title).
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: {
 				id: 41,
 				title: "Polong",
@@ -238,13 +238,13 @@ describe("Force-grab language bypass", () => {
 				originalLanguage: { id: 29, name: "Malay" },
 			},
 		});
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: [
 				{ id: 1, name: "Any" },
 				{ id: 2, name: "HD" },
 			],
 		});
-		axios.post.mockResolvedValueOnce({ data: [{ rejected: false }] });
+		http.post.mockResolvedValueOnce({ data: [{ rejected: false }] });
 
 		const res = await app.handle(
 			forceGrab({
@@ -257,7 +257,7 @@ describe("Force-grab language bypass", () => {
 		const body = await res.json();
 
 		expect(body.success).toBe(true);
-		expect(axios.put).toHaveBeenCalledWith(
+		expect(http.put).toHaveBeenCalledWith(
 			"http://fake-radarr:7878/api/v3/movie/41",
 			expect.objectContaining({ qualityProfileId: 1 }),
 			expect.anything(),
@@ -278,7 +278,7 @@ describe("Force-grab language bypass", () => {
 	// Route radarr calls by URL; release/push rejects first, then accepts.
 	const radarr = ({ profiles, pushes = [languageRejection(), { data: [{ rejected: false }] }] }) => {
 		const queue = [...pushes];
-		axios.get.mockImplementation(async (url) => {
+		http.get.mockImplementation(async (url) => {
 			if (url === `${RADARR}/qualityprofile`) return { data: profiles };
 			if (url.startsWith(`${RADARR}/movie/`))
 				return {
@@ -292,13 +292,13 @@ describe("Force-grab language bypass", () => {
 				};
 			throw new Error(`unrouted GET ${url}`);
 		});
-		axios.post.mockImplementation(async (url, body) => {
+		http.post.mockImplementation(async (url, body) => {
 			if (url === `${RADARR}/release/push`) return queue.shift() ?? { data: [{ rejected: false }] };
 			if (url === `${RADARR}/qualityprofile`) return { data: { ...body, id: 99 } };
 			throw new Error(`unrouted POST ${url}`);
 		});
-		axios.put.mockResolvedValue({ data: {} });
-		axios.delete.mockResolvedValue({ data: {} });
+		http.put.mockResolvedValue({ data: {} });
+		http.delete.mockResolvedValue({ data: {} });
 	};
 	const grab = (serviceId = 40) =>
 		app.handle(
@@ -320,7 +320,7 @@ describe("Force-grab language bypass", () => {
 		const body = await (await grab()).json();
 
 		expect(body.success).toBe(true);
-		const created = axios.post.mock.calls.find(([url]) => url === `${RADARR}/qualityprofile`);
+		const created = http.post.mock.calls.find(([url]) => url === `${RADARR}/qualityprofile`);
 		expect(created[1]).toMatchObject({ name: "eziarr-any-language", items: ["every quality"] });
 	});
 
@@ -334,8 +334,8 @@ describe("Force-grab language bypass", () => {
 		const body = await (await grab()).json();
 
 		expect(body.success).toBe(true);
-		expect(axios.post.mock.calls.some(([url]) => url === `${RADARR}/qualityprofile`)).toBe(false);
-		expect(axios.delete).toHaveBeenCalledWith(`${RADARR}/qualityprofile/77`, expect.anything());
+		expect(http.post.mock.calls.some(([url]) => url === `${RADARR}/qualityprofile`)).toBe(false);
+		expect(http.delete).toHaveBeenCalledWith(`${RADARR}/qualityprofile/77`, expect.anything());
 	});
 
 	it("Runs two force-grabs on one *Arr one after the other", async () => {
@@ -344,12 +344,12 @@ describe("Force-grab language bypass", () => {
 			pushes: [languageRejection(), { data: [{ rejected: false }] }, languageRejection(), { data: [{ rejected: false }] }],
 		});
 		const events = [];
-		const realPut = axios.put.getMockImplementation();
-		axios.put.mockImplementation(async (url, body) => {
+		const realPut = http.put.getMockImplementation();
+		http.put.mockImplementation(async (url, body) => {
 			events.push(`put ${url.split("/").pop()} profile ${body.qualityProfileId}`);
 			return realPut ? realPut(url, body) : { data: {} };
 		});
-		axios.delete.mockImplementation(async (url) => {
+		http.delete.mockImplementation(async (url) => {
 			events.push(`delete ${url.split("/").pop()}`);
 			return { data: {} };
 		});
@@ -366,7 +366,7 @@ describe("Force-grab language bypass", () => {
 	});
 
 	it("Pushes a usenet result as Usenet, and anything else as Torrent", async () => {
-		axios.post.mockResolvedValue({ data: [{ rejected: false }] });
+		http.post.mockResolvedValue({ data: [{ rejected: false }] });
 		const push = async (extra) => {
 			const res = await app.handle(
 				forceGrab({
@@ -378,7 +378,7 @@ describe("Force-grab language bypass", () => {
 				}),
 			);
 			expect((await res.json()).success).toBe(true);
-			return axios.post.mock.calls.at(-1)[1].protocol;
+			return http.post.mock.calls.at(-1)[1].protocol;
 		};
 		expect(await push({ protocol: "usenet" })).toBe("Usenet");
 		expect(await push({ protocol: "torrent" })).toBe("Torrent");

@@ -1,4 +1,4 @@
-import axios from "axios";
+import { http } from "./http.js";
 
 // Lidarr and Prowlarr speak API v1; Radarr and Sonarr v3.
 const API_VERSION = { radarr: "v3", sonarr: "v3", lidarr: "v1", prowlarr: "v1" };
@@ -11,7 +11,7 @@ export const apiVersion = (service) => API_VERSION[service] ?? "v3";
  *
  *   arr(config, "radarr").get("/movie/5")  →  GET {url}/api/v3/movie/5
  *
- * Calls go straight through axios.get/post/put/delete, so per-call options
+ * Calls go straight through http.get/post/put/delete, so per-call options
  * (params, a different timeout) are passed as the last argument.
  */
 export const arr = (config, service, { timeout = 30000 } = {}) => {
@@ -22,9 +22,9 @@ export const arr = (config, service, { timeout = 30000 } = {}) => {
 		timeout: extra.timeout ?? timeout,
 	});
 	return {
-		get: (path, extra) => axios.get(`${base}${path}`, opts(extra)),
-		delete: (path, extra) => axios.delete(`${base}${path}`, opts(extra)),
-		post: (path, data, extra) => axios.post(`${base}${path}`, data, opts(extra)),
-		put: (path, data, extra) => axios.put(`${base}${path}`, data, opts(extra)),
+		get: (path, extra) => http.get(`${base}${path}`, opts(extra)),
+		delete: (path, extra) => http.delete(`${base}${path}`, opts(extra)),
+		post: (path, data, extra) => http.post(`${base}${path}`, data, opts(extra)),
+		put: (path, data, extra) => http.put(`${base}${path}`, data, opts(extra)),
 	};
 };

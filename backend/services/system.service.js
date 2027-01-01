@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import axios from "axios";
 import { arr } from "../arr";
 import { getAllSettings, getTasks } from "../db";
 import { LOG_DIR } from "../config";
+import { http } from "../http.js";
 import { generalLogger as logger } from "../logger";
 import { tailLogs } from "../logtail";
 
@@ -17,7 +17,7 @@ const getLatestVersion = async () => {
 	}
 
 	try {
-		const res = await axios.get(
+		const res = await http.get(
 			"https://api.github.com/repos/c4lyp5o/eziarr/releases/latest",
 			{ timeout: 5000 },
 		);

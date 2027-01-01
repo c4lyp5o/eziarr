@@ -12,7 +12,6 @@
 		"@elysiajs/jwt": "^1.4.3",
 		"@elysiajs/openapi": "^1.4.17",
 		"@elysiajs/static": "^1.4.12",
-		"axios": "^1.23.0",
 		"deadslog": "2.0.0",
 		"elysia": "^1.4.34",
 		"telegram": "^2.26.22"

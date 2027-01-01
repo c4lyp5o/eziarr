@@ -35,7 +35,7 @@ eziarr is two Bun processes run by PM2 (`ecosystem.config.js`), sharing one SQLi
 | Runtime | Bun 1.4 (the Docker image pins `oven/bun:1.4.3-alpine`; CI uses the same) |
 | API | ElysiaJS, with TypeBox schemas for every body and response |
 | Database | `bun:sqlite`, WAL mode |
-| *Arr / HTTP | Axios, through `arr.js` |
+| *Arr / HTTP | Bun's `fetch`, through `http.js` and `arr.js` |
 | Telegram | GramJS (MTProto, your own account) |
 | UI | React 19, Vite, Tailwind CSS v4, Motion, SWR, Lucide icons |
 | Lint / format | Biome (frontend) |
@@ -50,6 +50,7 @@ eziarr is two Bun processes run by PM2 (`ecosystem.config.js`), sharing one SQLi
 | `config.js` | Defaults and paths (`DATA_DIR` for all state, plus `DOWNLOAD_DIR`, `DB_DIR`, `LOG_DIR`, overridable by env) and `MAX_DOWNLOAD_BYTES` (5 GiB). |
 | `db.js` | Schema and every query. Nothing else talks SQL. |
 | `arr.js` | `arr(config, service)`: the one way to call an *Arr. Applies the base URL, API version (v3 Radarr/Sonarr, v1 Lidarr/Prowlarr) and API key. |
+| `http.js` | `http.get/post/put/delete`: JSON requests over `fetch`. Throws on anything but 2xx, with `err.response.status`. For a URL someone else chose, use `safeFetch` in `utils.js`. |
 | `sync.js` | Pages each *Arr's full missing list and applies it in one transaction; never cleans up from a partial list. |
 | `import.js` | Import scan command, Radarr import verification, and `buildImportFilename()` (the name a download is saved under). |
 | `session.js` | Session versions (`tokenVersion`) and access/refresh token verification. |
@@ -57,7 +58,7 @@ eziarr is two Bun processes run by PM2 (`ecosystem.config.js`), sharing one SQLi
 | `downloader.js`, `telegram.js` | HTTP and Telegram downloads into `DOWNLOAD_DIR`. |
 | `opendir.js`, `ia.js` | Open-directory scanning and Internet Archive search. |
 | `logger.js`, `logtail.js` | Rotating logs (one file per process) and the merged tail the Logs tab shows. |
-| `utils.js` | SSRF guard (`isSafeUrl`, safe agents), client IP, path translation, queue fetching and caching, download naming, the sweeper. |
+| `utils.js` | SSRF guard (`isSafeUrl`, `safeFetch`), client IP, path translation, queue fetching and caching, download naming, the sweeper. |
 | `routes/`, `models/`, `services/` | Per area (auth, missing, settings, system, downloads, telegram, ia, opendir, httpimport): routes attach the TypeBox models and call the services. |
 | `plugins/` | `auth.plugin.js` derives `isAdmin` from the session cookie; `protector.plugin.js` refuses requests without one. Both are `scoped`. |
 | `tests/` | `bun test` suites; `setup.js` (preloaded via `bunfig.toml`) points data dirs at a temp directory. |
@@ -230,7 +231,7 @@ cd frontend && bun run smoke         # the built UI in headless Chrome
 
 CI runs the same checks on every pull request.
 
-- **Tests come with the change.** A bug fix gets a test that fails without it; a feature gets tests for its behaviour. Mock external services (`vi.mock("axios", …)`); never call a real *Arr from a test.
+- **Tests come with the change.** A bug fix gets a test that fails without it; a feature gets tests for its behaviour. Mock external services (`vi.mock("../http.js", …)`); never call a real *Arr from a test.
 - **Tests stand alone.** They run against a throwaway database (the preload in `tests/setup.js` sees to that), but every file shares it: clean up rows you create, and don't rely on another test running first. `bun test --randomize` should pass.
 - **Format with Biome** from the root: `bunx biome check --write frontend`.
 - **Add a line to `CHANGELOG.md`** under `## [Unreleased]` for anything a user would notice.

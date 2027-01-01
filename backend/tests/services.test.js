@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest";
-import axios from "axios";
+import { http } from "../http.js";
 import { app } from "../index.js";
 import { setSetting } from "../db.js";
 import { getAuthCookie } from "./testUtils.js";
@@ -8,9 +8,9 @@ import { DB_DIR } from "../config.js";
 import { Database } from "bun:sqlite";
 import path from "node:path";
 
-vi.mock("axios", () => {
+vi.mock("../http.js", () => {
 	return {
-		default: {
+		http: {
 			get: vi.fn(),
 			post: vi.fn(),
 			put: vi.fn(),
@@ -49,7 +49,7 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 	});
 
 	it("GET /api/v1/missing - Should return missing items and unified queue", async () => {
-		axios.get.mockResolvedValue({
+		http.get.mockResolvedValue({
 			data: {
 				records: [
 					{
@@ -87,7 +87,7 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 		setSetting("sonarrUrl", "http://fake-sonarr:8989");
 		setSetting("sonarrApiKey", "fake_sonarr_key");
 
-		axios.post.mockResolvedValueOnce({
+		http.post.mockResolvedValueOnce({
 			data: { id: 123, name: "EpisodeSearch" },
 		});
 
@@ -109,7 +109,7 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 		expect(res.status).toBe(200);
 		expect(body.success).toBe(true);
 
-		expect(axios.post).toHaveBeenCalledWith(
+		expect(http.post).toHaveBeenCalledWith(
 			"http://fake-sonarr:8989/api/v3/command",
 			expect.objectContaining({ name: "EpisodeSearch", episodeIds: [55] }),
 			expect.objectContaining({
@@ -119,7 +119,7 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 	});
 
 	it("POST /api/v1/missing/forcegrab - Should successfully push release to Radarr", async () => {
-		axios.post.mockResolvedValueOnce({
+		http.post.mockResolvedValueOnce({
 			data: [{ rejected: false }],
 		});
 
@@ -144,7 +144,7 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 		expect(body.success).toBe(true);
 		expect(body.message).toBe("Grabbed successfully");
 
-		expect(axios.post).toHaveBeenCalledWith(
+		expect(http.post).toHaveBeenCalledWith(
 			"http://fake-radarr:7878/api/v3/release/push", // Target URL
 			expect.objectContaining({
 				title: "Test Movie 2026",
@@ -158,7 +158,7 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 	});
 
 	it("POST /api/v1/missing/deepsearch - Should fetch and map Prowlarr results", async () => {
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: [
 				{
 					title: "Test.Movie.1080p",
@@ -193,7 +193,7 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 		expect(body.torrents.length).toBe(1);
 		expect(body.torrents[0].title).toBe("Test.Movie.1080p");
 
-		expect(axios.get).toHaveBeenCalledWith(
+		expect(http.get).toHaveBeenCalledWith(
 			"http://fake-prowlarr:9696/api/v1/search",
 			expect.objectContaining({
 				params: { query: "Test Movie", categories: "2000", type: "search" },
@@ -207,7 +207,7 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 	// guard used to refuse them here, so "Test" failed for every LAN install
 	// while saving (which nothing guards) still worked.
 	it("POST /api/v1/system/test - Should test a LAN *Arr URL", async () => {
-		axios.get.mockResolvedValueOnce({ data: {} });
+		http.get.mockResolvedValueOnce({ data: {} });
 		const req = new Request("http://localhost/api/v1/system/test", {
 			method: "POST",
 			headers: {
@@ -223,7 +223,7 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 		const res = await app.handle(req);
 
 		expect(res.status).toBe(200);
-		expect(axios.get).toHaveBeenCalledWith(
+		expect(http.get).toHaveBeenCalledWith(
 			"http://192.168.1.20:7878/api/v3/system/status",
 			expect.objectContaining({ headers: { "X-Api-Key": "x" } }),
 		);
@@ -245,11 +245,11 @@ describe("External Service Integrations (*Arr & Prowlarr)", () => {
 		const res = await app.handle(req);
 
 		expect(res.status).toBe(400);
-		expect(axios.get).not.toHaveBeenCalled();
+		expect(http.get).not.toHaveBeenCalled();
 	});
 
 	it("POST /api/v1/system/test - Should allow safe external URLs", async () => {
-		axios.get.mockResolvedValueOnce({ data: {} });
+		http.get.mockResolvedValueOnce({ data: {} });
 
 		const req = new Request("http://localhost/api/v1/system/test", {
 			method: "POST",

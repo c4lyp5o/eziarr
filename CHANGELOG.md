@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Requests use Bun's `fetch` instead of `axios`.
 - Cookies use Elysia's own support instead of `@elysiajs/cookie`.
 
 ## [1.8.1] - 2027-01-01
