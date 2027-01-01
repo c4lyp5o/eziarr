@@ -1,7 +1,6 @@
 import path from "node:path";
 import crypto from "node:crypto";
 import { Elysia, ElysiaCustomStatusResponse, file } from "elysia";
-import { cookie } from "@elysiajs/cookie";
 import { jwt } from "@elysiajs/jwt";
 import { openapi } from "@elysiajs/openapi";
 import staticPlugin from "@elysiajs/static";
@@ -60,7 +59,6 @@ export const app = new Elysia()
 		return { success: false, message };
 	})
 
-	.use(cookie())
 
 	.use(
 		jwt({

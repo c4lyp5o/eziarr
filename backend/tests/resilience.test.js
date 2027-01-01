@@ -1,7 +1,7 @@
 import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import axios from "axios";
+import { http } from "../http.js";
 import { app } from "../index.js";
 import { setSetting, getMissingMedia, clearMissingMedia } from "../db.js";
 import { fetchAllQueues, resetQueueCache } from "../utils.js";
@@ -9,8 +9,8 @@ import { syncMissingItems } from "../sync.js";
 import { readTailLines, tailLogs } from "../logtail.js";
 import { getAuthCookie } from "./testUtils.js";
 
-vi.mock("axios", () => ({
-	default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+vi.mock("../http.js", () => ({
+	http: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
 const configure = (services) => {
@@ -20,9 +20,9 @@ const configure = (services) => {
 	}
 };
 
-// Route axios.get by URL prefix: { "http://radarr.lan": fn(url, opts) }.
+// Route http.get by URL prefix: { "http://radarr.lan": fn(url, opts) }.
 const routeGet = (routes) =>
-	axios.get.mockImplementation(async (url, opts) => {
+	http.get.mockImplementation(async (url, opts) => {
 		for (const [prefix, handler] of Object.entries(routes))
 			if (url.startsWith(prefix)) return handler(url, opts);
 		throw new Error(`unrouted ${url}`);
@@ -68,7 +68,7 @@ describe("Queues: one *Arr down must not take the rest with it", () => {
 		await Promise.all([fetchAllQueues(), fetchAllQueues()]);
 		await fetchAllQueues();
 
-		expect(axios.get).toHaveBeenCalledTimes(2); // radarr + sonarr, once each
+		expect(http.get).toHaveBeenCalledTimes(2); // radarr + sonarr, once each
 	});
 
 	it("GET /missing - Should answer 200 with progress and the unavailable list", async () => {
@@ -116,7 +116,7 @@ describe("Sync: every page, and no cleanup from a partial list", () => {
 		await syncMissingItems();
 
 		expect(getMissingMedia()).toHaveLength(300);
-		expect(axios.get).toHaveBeenCalledTimes(2);
+		expect(http.get).toHaveBeenCalledTimes(2);
 	});
 
 	it("Should keep existing titles when a later page fails", async () => {

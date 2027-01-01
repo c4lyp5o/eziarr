@@ -1,7 +1,5 @@
 import { lookup } from "node:dns/promises";
 import fs from "node:fs";
-import http from "node:http";
-import https from "node:https";
 import net from "node:net";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -289,32 +287,43 @@ export const isSafeUrl = async (urlString) => {
 	}
 };
 
-const safeDnsLookup = async (hostname, options, callback) => {
-	try {
-		const results = await lookup(hostname, { all: true, verbatim: true });
-		if (!results?.length) {
-			return callback(new Error("ENOTFOUND"), null, null);
+// The address to connect to for a hostname, once EVERY address it resolves to
+// is known to be safe.
+const safeAddress = async (hostname) => {
+	const results = net.isIP(hostname)
+		? [{ address: hostname }]
+		: await lookup(hostname, { all: true, verbatim: true });
+	if (!results?.length) throw new Error("ENOTFOUND");
+	for (const r of results) {
+		if (isIpDisallowed(r.address)) {
+			logger.warn(
+				`[SSRF] Blocked connection to ${hostname} resolving to disallowed IP ${r.address}`,
+			);
+			throw new Error("SSRF Blocked: Disallowed IP");
 		}
-
-		// Ensure EVERY resolved IP for this hostname is safe
-		for (const r of results) {
-			if (isIpDisallowed(r.address)) {
-				logger.warn(
-					`[SSRF] Blocked connection to ${hostname} resolving to disallowed IP ${r.address}`,
-				);
-				return callback(new Error("SSRF Blocked: Disallowed IP"), null, null);
-			}
-		}
-
-		// If safe, pass the very first resolved IP directly to the socket
-		callback(null, results[0].address, results[0].family);
-	} catch (err) {
-		callback(err, null, null);
 	}
+	return results[0].address;
 };
 
-export const safeHttpAgent = new http.Agent({ lookup: safeDnsLookup });
-export const safeHttpsAgent = new https.Agent({ lookup: safeDnsLookup });
+/**
+ * fetch() for a URL someone else chose. It connects to the exact address that
+ * was checked, so a name can't answer with a public address for the check and
+ * an internal one for the request. Redirects are returned, never followed.
+ */
+export const safeFetch = async (urlString, init = {}, resolve = safeAddress) => {
+	const url = new URL(urlString);
+	const { host } = url;
+	const hostname = url.hostname.replace(/^\[(.*)\]$/, "$1");
+	const address = await resolve(hostname);
+	url.hostname = net.isIPv6(address) ? `[${address}]` : address;
+	return fetch(url, {
+		...init,
+		headers: { ...init.headers, Host: host },
+		redirect: "manual",
+		// The certificate must still be the one for the name.
+		...(url.protocol === "https:" && !net.isIP(hostname) && { tls: { serverName: hostname } }),
+	});
+};
 
 export const prepareFileDownload = async (filename) => {
 	// basename strips directory components (.., /etc/.., C:\..) so filenames

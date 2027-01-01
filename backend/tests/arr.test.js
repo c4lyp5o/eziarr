@@ -1,9 +1,9 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
-import axios from "axios";
+import { http } from "../http.js";
 import { arr, apiVersion } from "../arr.js";
 
-vi.mock("axios", () => ({
-	default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+vi.mock("../http.js", () => ({
+	http: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
 describe("*Arr client", () => {
@@ -20,7 +20,7 @@ describe("*Arr client", () => {
 	// Force-grab used to call /api/v3/... for every service; Lidarr has no v3.
 	it("Should send Lidarr calls to /api/v1 with the key and default timeout", async () => {
 		await arr(config, "lidarr").post("/release/push", { title: "x" });
-		expect(axios.post).toHaveBeenCalledWith(
+		expect(http.post).toHaveBeenCalledWith(
 			"http://lidarr.lan:8686/api/v1/release/push",
 			{ title: "x" },
 			{ headers: { "X-Api-Key": "k" }, timeout: 30000 },
@@ -31,7 +31,7 @@ describe("*Arr client", () => {
 		await arr(config, "radarr", { timeout: 5000 }).get("/wanted/missing", {
 			params: { page: 2 },
 		});
-		expect(axios.get).toHaveBeenCalledWith(
+		expect(http.get).toHaveBeenCalledWith(
 			"http://lidarr.lan:8686/api/v3/wanted/missing",
 			{ params: { page: 2 }, headers: { "X-Api-Key": "k" }, timeout: 5000 },
 		);

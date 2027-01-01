@@ -1,11 +1,11 @@
 import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest";
-import axios from "axios";
+import { http } from "../http.js";
 import { app } from "../index.js";
 import { setSetting } from "../db.js";
 import { getAuthCookie } from "./testUtils.js";
 
-vi.mock("axios", () => ({
-	default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+vi.mock("../http.js", () => ({
+	http: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
 // What Prowlarr's /api/v1/search returns, trimmed to the fields that matter.
@@ -51,7 +51,7 @@ describe("Deep search results", () => {
 	});
 
 	it("passes Prowlarr's details through to the UI", async () => {
-		axios.get.mockResolvedValueOnce({ data: PROWLARR });
+		http.get.mockResolvedValueOnce({ data: PROWLARR });
 		const res = await app.handle(
 			new Request("http://localhost/api/v1/missing/deepsearch", {
 				method: "POST",
