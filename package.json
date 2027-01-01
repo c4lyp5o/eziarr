@@ -22,7 +22,7 @@
 		"lint:fix": "biome lint --write ."
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.10",
+		"@biomejs/biome": "2.6.12",
 		"@types/bun": "^1.4.5",
 		"concurrently": "^10.1.0"
 	}
