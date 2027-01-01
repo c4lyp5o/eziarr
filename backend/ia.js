@@ -1,4 +1,4 @@
-import axios from "axios";
+import { http } from "./http.js";
 import { generalLogger as logger } from "./logger";
 
 export const searchInternetArchive = async (query) => {
@@ -14,7 +14,7 @@ export const searchInternetArchive = async (query) => {
 			output: "json",
 		};
 
-		const res = await axios.get("https://archive.org/advancedsearch.php", {
+		const res = await http.get("https://archive.org/advancedsearch.php", {
 			params,
 			timeout: 30000,
 		});
@@ -45,7 +45,7 @@ export const searchInternetArchive = async (query) => {
 
 export const getInternetArchiveFiles = async (identifier) => {
 	try {
-		const res = await axios.get(`https://archive.org/metadata/${identifier}`, {
+		const res = await http.get(`https://archive.org/metadata/${identifier}`, {
 			timeout: 30000,
 		});
 		const files = res.data.files;

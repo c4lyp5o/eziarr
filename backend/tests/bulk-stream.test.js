@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
-import axios from "axios";
+import { http } from "../http.js";
 import { app } from "../index.js";
 import {
 	setSetting,
@@ -10,8 +10,8 @@ import {
 import { bumpTokenVersion } from "../session.js";
 import { getAuthCookie } from "./testUtils.js";
 
-vi.mock("axios", () => ({
-	default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+vi.mock("../http.js", () => ({
+	http: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
 const ROWS = [
@@ -54,7 +54,7 @@ describe("Bulk search and unmonitor", () => {
 	afterAll(() => unmonitorManyMissingMedia(ROWS.map((r) => r.id)));
 
 	it("Sends one search command per service with every id", async () => {
-		axios.post.mockResolvedValue({ data: {} });
+		http.post.mockResolvedValue({ data: {} });
 		const res = await bulk({
 			action: "search",
 			items: ROWS.map(({ service, serviceId }) => ({ service, serviceId })),
@@ -63,13 +63,13 @@ describe("Bulk search and unmonitor", () => {
 
 		expect(res.status).toBe(200);
 		expect(body).toMatchObject({ success: true, done: 3, failed: [] });
-		expect(axios.post).toHaveBeenCalledTimes(2);
-		expect(axios.post).toHaveBeenCalledWith(
+		expect(http.post).toHaveBeenCalledTimes(2);
+		expect(http.post).toHaveBeenCalledWith(
 			"http://fake-radarr:7878/api/v3/command",
 			{ name: "MoviesSearch", movieIds: [9101, 9102] },
 			expect.anything(),
 		);
-		expect(axios.post).toHaveBeenCalledWith(
+		expect(http.post).toHaveBeenCalledWith(
 			"http://fake-sonarr:8989/api/v3/command",
 			{ name: "EpisodeSearch", episodeIds: [9201] },
 			expect.anything(),
@@ -77,7 +77,7 @@ describe("Bulk search and unmonitor", () => {
 	});
 
 	it("Removes rows only for the services that accepted the unmonitor", async () => {
-		axios.put.mockImplementation((url) =>
+		http.put.mockImplementation((url) =>
 			url.includes("fake-sonarr")
 				? Promise.reject(new Error("sonarr down"))
 				: Promise.resolve({ data: {} }),
@@ -89,7 +89,7 @@ describe("Bulk search and unmonitor", () => {
 		const body = await res.json();
 
 		expect(body).toMatchObject({ success: false, done: 2, failed: ["sonarr"] });
-		expect(axios.put).toHaveBeenCalledWith(
+		expect(http.put).toHaveBeenCalledWith(
 			"http://fake-radarr:7878/api/v3/movie/editor",
 			{ movieIds: [9101, 9102], monitored: false },
 			expect.anything(),
@@ -110,7 +110,7 @@ describe("Live missing stream", () => {
 	beforeAll(async () => {
 		cookie = await getAuthCookie();
 		// No *Arr answers matter here; an empty queue everywhere.
-		axios.get.mockResolvedValue({ data: { records: [] } });
+		http.get.mockResolvedValue({ data: { records: [] } });
 	});
 
 	const open = () =>

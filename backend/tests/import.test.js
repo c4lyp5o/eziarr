@@ -8,7 +8,7 @@ import {
 	beforeAll,
 	afterAll,
 } from "vitest";
-import axios from "axios";
+import { http } from "../http.js";
 import fs from "node:fs";
 import {
 	buildScanCommand,
@@ -21,9 +21,9 @@ import {
 import { translatePath } from "../utils.js";
 import { setSetting } from "../db.js";
 
-vi.mock("axios", () => {
+vi.mock("../http.js", () => {
 	return {
-		default: {
+		http: {
 			get: vi.fn(),
 			post: vi.fn(),
 			put: vi.fn(),
@@ -123,7 +123,7 @@ describe("Import: triggerArrImport posts the translated file path", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		setSetting("pathMapRemote", "D:\\eziarr");
-		axios.post.mockResolvedValue({ data: { status: "queued" } });
+		http.post.mockResolvedValue({ data: { status: "queued" } });
 	});
 
 	afterEach(() => vi.resetAllMocks());
@@ -140,8 +140,8 @@ describe("Import: triggerArrImport posts the translated file path", () => {
 			filePath: CONTAINER_FILE,
 		});
 
-		expect(axios.post).toHaveBeenCalledTimes(1);
-		const [url, body, opts] = axios.post.mock.calls[0];
+		expect(http.post).toHaveBeenCalledTimes(1);
+		const [url, body, opts] = http.post.mock.calls[0];
 		expect(url).toBe("https://radarr.example/api/v3/command");
 		expect(body).toMatchObject({
 			name: "DownloadedMoviesScan",
@@ -177,7 +177,7 @@ describe("Import: verifyArrImport does not trust an accepted command", () => {
 	afterEach(() => vi.resetAllMocks());
 
 	it("Should report success once the movie has a file", async () => {
-		axios.get
+		http.get
 			.mockResolvedValueOnce({ data: { hasFile: false, movieFile: null } })
 			.mockResolvedValueOnce({ data: { hasFile: true } });
 
@@ -191,14 +191,14 @@ describe("Import: verifyArrImport does not trust an accepted command", () => {
 			sleep: async () => {},
 		});
 		expect(verdict.imported).toBe(true);
-		expect(axios.get).toHaveBeenCalledTimes(2);
-		expect(axios.get.mock.calls[0][0]).toBe(
+		expect(http.get).toHaveBeenCalledTimes(2);
+		expect(http.get.mock.calls[0][0]).toBe(
 			"https://radarr.example/api/v3/movie/2099",
 		);
 	});
 
 	it("Should report failure when the movie never gets a file", async () => {
-		axios.get.mockResolvedValue({ data: { hasFile: false } });
+		http.get.mockResolvedValue({ data: { hasFile: false } });
 
 		const verdict = await verifyArrImport({
 			config,
@@ -216,7 +216,7 @@ describe("Import: verifyArrImport does not trust an accepted command", () => {
 	// An upgrade/re-download targets a movie that ALREADY has a file: hasFile is
 	// true before the scan runs, so it must not count as proof of an import.
 	it("Should not count a file the movie already had as an import", async () => {
-		axios.get.mockResolvedValue({ data: { hasFile: true, movieFile: { id: 7 } } });
+		http.get.mockResolvedValue({ data: { hasFile: true, movieFile: { id: 7 } } });
 
 		const verdict = await verifyArrImport({
 			config,
@@ -232,7 +232,7 @@ describe("Import: verifyArrImport does not trust an accepted command", () => {
 	});
 
 	it("Should report success once the movie's file is replaced", async () => {
-		axios.get
+		http.get
 			.mockResolvedValueOnce({ data: { hasFile: true, movieFile: { id: 7 } } })
 			.mockResolvedValueOnce({ data: { hasFile: true, movieFile: { id: 8 } } });
 
@@ -247,11 +247,11 @@ describe("Import: verifyArrImport does not trust an accepted command", () => {
 			sleep: async () => {},
 		});
 		expect(verdict.imported).toBe(true);
-		expect(axios.get).toHaveBeenCalledTimes(2);
+		expect(http.get).toHaveBeenCalledTimes(2);
 	});
 
 	it("Should snapshot the movie's current file id, or null without one", async () => {
-		axios.get
+		http.get
 			.mockResolvedValueOnce({ data: { hasFile: true, movieFile: { id: 7 } } })
 			.mockResolvedValueOnce({ data: { hasFile: false, movieFile: null } })
 			.mockRejectedValueOnce(new Error("ECONNRESET"));
@@ -263,7 +263,7 @@ describe("Import: verifyArrImport does not trust an accepted command", () => {
 	});
 
 	it("Should treat a vanished drop-folder file as an import (Move consumed it)", async () => {
-		axios.get.mockResolvedValue({ data: { hasFile: false } });
+		http.get.mockResolvedValue({ data: { hasFile: false } });
 
 		const verdict = await verifyArrImport({
 			config,
@@ -281,7 +281,7 @@ describe("Import: verifyArrImport does not trust an accepted command", () => {
 	it("Should stop polling when the movie id does not exist", async () => {
 		const err = new Error("Not Found");
 		err.response = { status: 404 };
-		axios.get.mockRejectedValue(err);
+		http.get.mockRejectedValue(err);
 
 		const verdict = await verifyArrImport({
 			config,
@@ -293,13 +293,13 @@ describe("Import: verifyArrImport does not trust an accepted command", () => {
 			sleep: async () => {},
 		});
 		expect(verdict.imported).toBe(false);
-		expect(axios.get).toHaveBeenCalledTimes(1);
+		expect(http.get).toHaveBeenCalledTimes(1);
 		expect(verdict.reason).toMatch(/no item with id 99999999/);
 	});
 
 	it("Should keep checking while a transient API error clears", async () => {
 		const err = new Error("ECONNRESET");
-		axios.get
+		http.get
 			.mockRejectedValueOnce(err)
 			.mockResolvedValueOnce({ data: { hasFile: true } });
 
@@ -313,7 +313,7 @@ describe("Import: verifyArrImport does not trust an accepted command", () => {
 			sleep: async () => {},
 		});
 		expect(verdict.imported).toBe(true);
-		expect(axios.get).toHaveBeenCalledTimes(2);
+		expect(http.get).toHaveBeenCalledTimes(2);
 	});
 });
 
@@ -330,7 +330,7 @@ describe("Import: the name a download is saved under", () => {
 	beforeEach(() => vi.clearAllMocks());
 
 	it("Should name a movie 'Title (Year)' and keep the source extension", async () => {
-		axios.get.mockResolvedValueOnce({ data: { title: "Polong", year: 2026 } });
+		http.get.mockResolvedValueOnce({ data: { title: "Polong", year: 2026 } });
 		const name = await buildImportFilename({
 			config,
 			service: "radarr",
@@ -341,7 +341,7 @@ describe("Import: the name a download is saved under", () => {
 	});
 
 	it("Should name an episode 'Series SxxEyy' and strip path characters", async () => {
-		axios.get
+		http.get
 			.mockResolvedValueOnce({ data: { seriesId: 7, seasonNumber: 2, episodeNumber: 7 } })
 			.mockResolvedValueOnce({ data: { title: "Severance: Outie" } });
 		const name = await buildImportFilename({
@@ -354,7 +354,7 @@ describe("Import: the name a download is saved under", () => {
 	});
 
 	it("Should fall back to the source filename when the *Arr can't be asked", async () => {
-		axios.get.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+		http.get.mockRejectedValueOnce(new Error("ECONNREFUSED"));
 		const name = await buildImportFilename({
 			config,
 			service: "radarr",

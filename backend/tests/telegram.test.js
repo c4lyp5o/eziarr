@@ -7,7 +7,7 @@ import {
 	beforeEach,
 	afterAll,
 } from "vitest";
-import axios from "axios";
+import { http } from "../http.js";
 import { app } from "../index.js";
 import { setSetting } from "../db.js";
 import { getAuthCookie } from "./testUtils.js";
@@ -41,8 +41,8 @@ vi.mock("telegram", () => {
 	};
 });
 
-vi.mock("axios", () => ({
-	default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+vi.mock("../http.js", () => ({
+	http: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
 vi.mock("telegram/sessions", () => ({
@@ -210,7 +210,7 @@ describe("Telegram search", () => {
 	it("also searches the alternate titles Radarr knows", async () => {
 		setSetting("radarrUrl", "http://fake-radarr:7878");
 		setSetting("radarrApiKey", "k");
-		axios.get.mockResolvedValueOnce({
+		http.get.mockResolvedValueOnce({
 			data: {
 				title: "5 Centimeters per Second",
 				originalTitle: "Byousoku 5 Centimeter",
@@ -226,7 +226,7 @@ describe("Telegram search", () => {
 		});
 		const body = await res.json();
 
-		expect(axios.get).toHaveBeenCalledWith(
+		expect(http.get).toHaveBeenCalledWith(
 			"http://fake-radarr:7878/api/v3/movie/7",
 			expect.anything(),
 		);
@@ -237,7 +237,7 @@ describe("Telegram search", () => {
 	it("still searches when the *Arr can't be asked", async () => {
 		setSetting("radarrUrl", "http://fake-radarr:7878");
 		setSetting("radarrApiKey", "k");
-		axios.get.mockRejectedValueOnce(new Error("radarr down"));
+		http.get.mockRejectedValueOnce(new Error("radarr down"));
 
 		const res = await search({ query: "5cm", service: "radarr", serviceId: 7 });
 		const body = await res.json();
